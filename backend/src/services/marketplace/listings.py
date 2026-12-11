@@ -85,7 +85,7 @@ def apply_create_fields(listing: MarketplaceListing, product: Product, payload) 
     Used for a new row and for a retry over an unpublished draft, so a retry
     sends what the user just typed, not what the failed attempt stored.
     """
-    listing.title = (payload.title or product.name)[:255]
+    listing.title = ((payload.title or "").strip() or product.name)[:255]
     listing.description = payload.description or product.description
     listing.asking_price = Decimal(str(payload.asking_price))
     listing.currency_code = "INR"
@@ -186,8 +186,9 @@ def update_listing(
             raise ListingQuantityRangeError(str(exc), field) from exc
 
     changes: dict = {}
-    if payload.title is not None:
-        listing.title = payload.title[:255]
+    title = (payload.title or "").strip()
+    if title:
+        listing.title = title[:255]
         changes["title"] = listing.title
     if payload.description is not None:
         listing.description = payload.description

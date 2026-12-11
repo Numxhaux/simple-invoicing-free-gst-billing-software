@@ -436,6 +436,64 @@ class TestListingRoutes:
         )
         assert fake.listings[body["remote_listing_id"]]["status"] == "withdrawn"
 
+    def test_publishing_a_blank_title_uses_the_product_name(self, client, db_session, fake):
+        company = self._connected(client, db_session, "Acme", GST_A)
+        product = make_product(db_session, company.id)
+
+        response = client.post(
+            "/api/marketplace/listings",
+            json={"product_id": product.id, "asking_price": 125.0, "title": " \t "},
+            headers=headers_for(company),
+        )
+
+        assert response.status_code == 201
+        listing = response.json()
+        assert listing["title"] == product.name
+        assert fake.listings[listing["remote_listing_id"]]["title"] == product.name
+
+    def test_editing_to_a_blank_title_preserves_the_existing_title(self, client, db_session, fake):
+        company = self._connected(client, db_session, "Acme", GST_A)
+        product = make_product(db_session, company.id)
+        response = client.post(
+            "/api/marketplace/listings",
+            json={"product_id": product.id, "asking_price": 125.0, "title": "Ball bearing"},
+            headers=headers_for(company),
+        )
+        assert response.status_code == 201
+        listing = response.json()
+
+        for blank in ("   ", ""):
+            updated = client.patch(
+                f"/api/marketplace/listings/{listing['id']}",
+                json={"title": blank},
+                headers=headers_for(company),
+            )
+            assert updated.status_code == 200
+            assert updated.json()["title"] == "Ball bearing"
+            assert fake.listings[listing["remote_listing_id"]]["title"] == "Ball bearing"
+
+    def test_publish_and_edit_trim_nonblank_titles(self, client, db_session, fake):
+        company = self._connected(client, db_session, "Acme", GST_A)
+        product = make_product(db_session, company.id)
+        response = client.post(
+            "/api/marketplace/listings",
+            json={"product_id": product.id, "asking_price": 125.0, "title": "  Ball bearing  "},
+            headers=headers_for(company),
+        )
+        assert response.status_code == 201
+        listing = response.json()
+        assert listing["title"] == "Ball bearing"
+        assert fake.listings[listing["remote_listing_id"]]["title"] == "Ball bearing"
+
+        updated = client.patch(
+            f"/api/marketplace/listings/{listing['id']}",
+            json={"title": "  Ball bearing kit  "},
+            headers=headers_for(company),
+        )
+        assert updated.status_code == 200
+        assert updated.json()["title"] == "Ball bearing kit"
+        assert fake.listings[listing["remote_listing_id"]]["title"] == "Ball bearing kit"
+
     def test_listing_the_same_product_twice_conflicts(self, client, db_session, fake):
         company = self._connected(client, db_session, "Acme", GST_A)
         product = make_product(db_session, company.id)
